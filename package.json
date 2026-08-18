@@ -1,0 +1,43 @@
+{
+  "name": "@yc-ai/dsh-balance-workspace",
+  "version": "0.1.0-rc.5",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "scripts": {
+    "clean": "node scripts/clean.mjs",
+    "build": "pnpm clean && pnpm build:llm && pnpm build:ui && pnpm build:bundle",
+    "build:llm": "tsc -p packages/llm/llm-balance/tsconfig.json && pnpm --dir packages/llm/llm-balance exec tsdown && node scripts/clean-generated-residue.mjs",
+    "build:ui": "tsc -p packages/client/ui-balance/tsconfig.json && pnpm --dir packages/client/ui-balance exec tsdown",
+    "build:bundle": "tsc -p packages/bundle/balance/tsconfig.json && pnpm --dir packages/bundle/balance exec tsdown && node scripts/clean-generated-residue.mjs",
+    "typecheck": "pnpm typecheck:llm && pnpm typecheck:ui && pnpm typecheck:bundle",
+    "typecheck:llm": "tsc -p packages/llm/llm-balance/tsconfig.json --noEmit --composite false --incremental false",
+    "typecheck:ui": "tsc -p packages/client/ui-balance/tsconfig.json --noEmit --composite false --incremental false",
+    "typecheck:bundle": "tsc -p packages/bundle/balance/tsconfig.json --noEmit --composite false --incremental false",
+    "test": "vitest run && node --test tests/*.test.mjs",
+    "publint": "publint packages/llm/llm-balance && publint packages/client/ui-balance && publint packages/bundle/balance",
+    "pack": "node scripts/check-pack.mjs",
+    "scan:artifacts": "node scripts/scan-artifacts.mjs .",
+    "verify": "pnpm build && pnpm typecheck && pnpm test && pnpm publint && pnpm run pack && pnpm scan:artifacts"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.0.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.1.0-rc.7",
+    "@testing-library/react": "^16.3.2",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.20.0",
+    "@types/react": "~18.3.1",
+    "@types/react-dom": "^18.3.7",
+    "jsdom": "29.1.1",
+    "lightningcss": "^1.32.0",
+    "publint": "^0.3.21",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "tsdown": "^0.22.2",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.8"
+  }
+}

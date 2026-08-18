@@ -1,0 +1,8 @@
+packages:
+  - packages/*/*
+
+linkWorkspacePackages: true
+
+# DSH release candidates are consumed immediately for compatibility testing.
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/*'

@@ -1,0 +1,12 @@
+# The balance surface as an installable bundle: mount the balance service +
+# /balance human command (llm-balance) and the sidebar balance widget
+# (ui-balance). Add this package to a profile's `dsh.profile.bundles` list to
+# opt a profile in; the rows ride the balance/fetch Typert Remote, so no core
+# apiproxy entry is required.
+- insert:
+    - id: llm-balance
+      name: '@yc-ai/dsh-llm-balance'
+
+    # Sidebar balance action over the balance/fetch Typert Remote.
+    - id: ui-balance
+      name: '@yc-ai/dsh-client-ui-balance'

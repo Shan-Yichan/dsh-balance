@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@deepseek-ai/dsh-typert-protocol": ["./build/typert-protocol-analysis.d.ts"]
+    }
+  },
+  "files": [],
+  "references": [
+    { "path": "./packages/llm/llm-balance" },
+    { "path": "./packages/bundle/balance" }
+  ]
+}

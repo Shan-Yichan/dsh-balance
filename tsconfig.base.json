@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "declaration": true,
+    "declarationMap": false,
+    "sourceMap": false,
+    "composite": true,
+    "incremental": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": false,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "types": ["node"],
+    "paths": {
+      "@yc-ai/dsh-llm-balance": ["./packages/llm/llm-balance/src/index.ts"],
+      "@yc-ai/dsh-llm-balance/types": ["./packages/llm/llm-balance/lib/types/types.d.ts"],
+      "@yc-ai/dsh-client-ui-balance": ["./packages/client/ui-balance/src/index.ts"],
+      "@yc-ai/dsh-client-ui-balance/invariant": ["./packages/client/ui-balance/src/invariant.ts"]
+    }
+  }
+}

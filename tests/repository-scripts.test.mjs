@@ -6,15 +6,47 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { validatePackedManifest, validateTarballEntries } from '../scripts/check-pack.mjs'
+import {
+  extractBalanceClientUrl,
+  extractServerUrl,
+  isSupportedNodeVersion,
+} from '../scripts/check-runtime-boot.mjs'
 import { scanTarget, scanText } from '../scripts/scan-artifacts.mjs'
+
+test('runtime boot gate rejects Node 23 and accepts supported DSH engines', () => {
+  assert.equal(isSupportedNodeVersion('v22.19.0'), true)
+  assert.equal(isSupportedNodeVersion('v23.6.0'), false)
+  assert.equal(isSupportedNodeVersion('v24.0.0'), true)
+})
+
+test('runtime boot gate extracts the listening URL', () => {
+  assert.equal(
+    extractServerUrl('dsh web: http://127.0.0.1:54321\n'),
+    'http://127.0.0.1:54321',
+  )
+})
+
+test('runtime boot gate extracts only the balance client entry', () => {
+  const html = [
+    '<script>window.__DSH_BOOT__ = {"entries":[',
+    '{"id":"other","url":"/plugins/other/client.js"},',
+    '{"id":"@yc-ai/dsh-client-ui-balance","url":"/plugins/@yc-ai/dsh-client-ui-balance/client.js?rev=abc"}',
+    ']}</script>',
+  ].join('')
+  assert.equal(
+    extractBalanceClientUrl(html),
+    '/plugins/@yc-ai/dsh-client-ui-balance/client.js?rev=abc',
+  )
+  assert.equal(extractBalanceClientUrl('<html></html>'), undefined)
+})
 
 test('packed bundle manifest accepts exactly the two concrete internal dependencies', () => {
   const findings = validatePackedManifest({
     name: '@yc-ai/dsh-balance',
-    version: '0.1.0-rc.5',
+    version: '0.1.0-rc.6',
     dependencies: {
-      '@yc-ai/dsh-llm-balance': '^0.1.0-rc.5',
-      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.5',
+      '@yc-ai/dsh-llm-balance': '^0.1.0-rc.6',
+      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.6',
     },
   })
   assert.deepEqual(findings, [])
@@ -23,10 +55,10 @@ test('packed bundle manifest accepts exactly the two concrete internal dependenc
 test('packed bundle manifest rejects workspace protocols and extra dependencies', () => {
   const findings = validatePackedManifest({
     name: '@yc-ai/dsh-balance',
-    version: '0.1.0-rc.5',
+    version: '0.1.0-rc.6',
     dependencies: {
       '@yc-ai/dsh-llm-balance': 'workspace:^',
-      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.5',
+      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.6',
       leftpad: '1.0.0',
     },
   })

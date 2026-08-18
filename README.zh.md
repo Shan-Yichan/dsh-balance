@@ -24,6 +24,22 @@ pnpm run pack
 pnpm run scan:artifacts
 ```
 
+发布候选还必须通过基于 packed tarball 的 clean DSH runtime boot。该门会创建隔离的
+`DSH_HOME`，先启动 baseline Web profile，再安装候选包并启动候选，获取其客户端
+入口；还可选择在真实 Chromium 浏览器中打开页面：
+
+```sh
+pnpm runtime:boot -- \
+  --dsh-root /path/to/deepseek-harness \
+  --expected-version <version> \
+  --package /path/to/dsh-llm-balance.tgz \
+  --package /path/to/dsh-client-ui-balance.tgz \
+  --package /path/to/dsh-balance.tgz \
+  --browser-executable /path/to/Chromium
+```
+
+该门会在启动 DSH 前拒绝不受支持的 Node 版本。
+
 UI 的 `./client` export 是 DSH loader factory：扩展名为 `.js` 的文件包含由 `window.__ModuleLoader__.load(...)` 包装的 CommonJS factory。它由 DSH 客户端 loader 获取并执行，不作为普通 ESM 被 Node 导入。
 
 ## 许可证

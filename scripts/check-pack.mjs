@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
-const VERSION = '0.1.0-rc.5'
+const VERSION = '0.1.0-rc.6'
 const PACKAGES = [
   ['packages/llm/llm-balance', '@yc-ai/dsh-llm-balance'],
   ['packages/client/ui-balance', '@yc-ai/dsh-client-ui-balance'],

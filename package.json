@@ -1,6 +1,6 @@
 {
   "name": "@yc-ai/dsh-balance-workspace",
-  "version": "0.1.0-rc.5",
+  "version": "0.1.0-rc.6",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.7.0",
@@ -20,6 +20,7 @@
     "test": "vitest run && node --test tests/*.test.mjs",
     "publint": "publint packages/llm/llm-balance && publint packages/client/ui-balance && publint packages/bundle/balance",
     "pack": "node scripts/check-pack.mjs",
+    "runtime:boot": "node scripts/check-runtime-boot.mjs",
     "scan:artifacts": "node scripts/scan-artifacts.mjs .",
     "verify": "pnpm build && pnpm typecheck && pnpm test && pnpm publint && pnpm run pack && pnpm scan:artifacts"
   },

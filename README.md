@@ -24,6 +24,23 @@ pnpm run pack
 pnpm run scan:artifacts
 ```
 
+Release candidates must also pass a clean DSH runtime boot from their packed
+tarballs. The gate creates an isolated `DSH_HOME`, boots a baseline web
+profile, installs the candidate packages, boots the candidate, fetches its
+client entry, and optionally opens it in a real Chromium browser:
+
+```sh
+pnpm runtime:boot -- \
+  --dsh-root /path/to/deepseek-harness \
+  --expected-version <version> \
+  --package /path/to/dsh-llm-balance.tgz \
+  --package /path/to/dsh-client-ui-balance.tgz \
+  --package /path/to/dsh-balance.tgz \
+  --browser-executable /path/to/Chromium
+```
+
+The gate rejects unsupported Node releases before booting DSH.
+
 The UI `./client` export is a DSH loader factory: its `.js` file contains a CommonJS factory wrapped in `window.__ModuleLoader__.load(...)`. It is fetched and executed by the DSH client loader, not imported by Node as ordinary ESM.
 
 ## License

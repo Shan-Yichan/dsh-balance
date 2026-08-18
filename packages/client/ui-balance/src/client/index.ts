@@ -1,7 +1,7 @@
 /**
  * Balance sidebar action plugin, browser half. Registers one action into the
- * sidebar shell's footer hole (`sidebar.footer.action`): the amount text in
- * wide mode, an icon in rail mode, both refreshing on click. Data rides the
+ * sidebar shell's footer hole (`sidebar.footer.action`): a fit-content amount
+ * pill in wide mode (hidden in the narrow rail), refreshing on click. Data rides the
  * `balance/fetch` Typert Remote (`ctx.remote.balance`). This plugin mounts that
  * generated contribution itself so an opt-in bundle on an unmodified dsh
  * install does not need the core api-remotes assembly to list it.

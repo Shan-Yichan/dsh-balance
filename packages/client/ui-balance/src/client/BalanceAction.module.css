@@ -1,54 +1,55 @@
-/* Balance footer action: geometry and hover chrome mirror the settings
-   trigger row (SettingsRoot.module.css) so the two foot seats align —
-   the sidebar's 34px compact row / 36px rail circle rhythm. */
+/* Balance footer action: a compact fit-content pill. It claims only its own
+   text width inside the sidebar footer row, so sibling plugin UI keeps the
+   rest of the column; the hover/active bed is the pill itself, never the
+   full row. Colors ride the interactive-bg alias tokens (light + dark). */
 
-/* Trigger row: match the other wide sidebar controls' compact vertical rhythm. */
 .root {
   flex: none;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: calc(100% + 8px);
-  height: 34px;
-  margin: 4px -4px 4px;
-  padding: 6px 10px 6px 10px;
   box-sizing: border-box;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 2px 8px;
   border: none;
-  border-radius: 12px;
+  border-radius: 7px;
   background: transparent;
   cursor: pointer;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
-.root:hover {
+.root:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Rail trigger: the same 36x36 circle box as the other rail controls. */
-.rail {
-  width: 36px;
-  height: 36px;
-  margin: 8px 0 10px;
-  justify-content: center;
-  gap: 0;
-  padding: 0;
-  border-radius: 50%;
+/* Pressed and in-flight refresh share the slightly deeper bed. */
+.root:active:not(:disabled),
+.root[data-fetching] {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* In-flight refresh keeps the settled text and blocks duplicate clicks. */
+.root:disabled {
+  cursor: default;
+  opacity: .6;
+}
+
+.root:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
 }
 
 .amount {
+  overflow: hidden;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .warn {
   color: var(--dsw-alias-state-warn-label);
-}
-
-.refresh {
-  margin-left: auto;
-  color: var(--dsw-alias-label-tertiary);
 }

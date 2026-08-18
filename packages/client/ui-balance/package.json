@@ -1,7 +1,7 @@
 {
   "name": "@yc-ai/dsh-client-ui-balance",
   "description": "Sidebar balance action: DeepSeek account balance with a refresh control",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

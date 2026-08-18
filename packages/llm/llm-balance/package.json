@@ -1,7 +1,7 @@
 {
   "name": "@yc-ai/dsh-llm-balance",
   "description": "DeepSeek account balance surface: ctx.balance service plus the /balance human command",
-  "version": "0.1.0-rc.6",
+  "version": "0.1.0-rc.7",
   "publishConfig": {
     "access": "public"
   },

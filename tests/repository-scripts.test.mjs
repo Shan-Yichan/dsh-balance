@@ -43,10 +43,10 @@ test('runtime boot gate extracts only the balance client entry', () => {
 test('packed bundle manifest accepts exactly the two concrete internal dependencies', () => {
   const findings = validatePackedManifest({
     name: '@yc-ai/dsh-balance',
-    version: '0.1.0-rc.6',
+    version: '0.1.0-rc.7',
     dependencies: {
-      '@yc-ai/dsh-llm-balance': '^0.1.0-rc.6',
-      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.6',
+      '@yc-ai/dsh-llm-balance': '^0.1.0-rc.7',
+      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.7',
     },
   })
   assert.deepEqual(findings, [])
@@ -55,10 +55,10 @@ test('packed bundle manifest accepts exactly the two concrete internal dependenc
 test('packed bundle manifest rejects workspace protocols and extra dependencies', () => {
   const findings = validatePackedManifest({
     name: '@yc-ai/dsh-balance',
-    version: '0.1.0-rc.6',
+    version: '0.1.0-rc.7',
     dependencies: {
       '@yc-ai/dsh-llm-balance': 'workspace:^',
-      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.6',
+      '@yc-ai/dsh-client-ui-balance': '^0.1.0-rc.7',
       leftpad: '1.0.0',
     },
   })

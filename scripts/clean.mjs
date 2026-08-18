@@ -11,7 +11,7 @@ const generated = [
   'packages/bundle/balance/tsconfig.tsbuildinfo',
   'packages/llm/llm-balance/src/types.d.ts',
   'packages/llm/llm-balance/src/types.js',
-  'yc-ai-dsh-balance-workspace-0.1.0-rc.6.tgz',
+  'yc-ai-dsh-balance-workspace-0.1.0-rc.7.tgz',
 ]
 
 await Promise.all(generated.map(path => rm(resolve(root, path), { recursive: true, force: true })))

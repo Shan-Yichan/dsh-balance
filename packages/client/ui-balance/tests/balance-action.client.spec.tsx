@@ -34,6 +34,9 @@ const SNAPSHOT: BalanceSnapshot = {
   currencies: [{ currency: 'CNY', totalBalance: '110.00', grantedBalance: '10.00', toppedUpBalance: '100.00' }],
 }
 
+/** Expected display format: currency symbol + amount. */
+const DISPLAY_AMOUNT = '¥110.00'
+
 /** Framework-hook stubs the balance action never reads (ride the standard props share). */
 const neverHook = (() => { throw new Error('balance action must not read global hooks') }) as never
 
@@ -46,7 +49,7 @@ describe('BalanceAction', () => {
   it('renders the total amount pill once the fetch settles', async () => {
     const fetch = vi.fn(async () => okResult(SNAPSHOT))
     render(<BalanceAction wide useSessions={neverHook} useWorkspaces={neverHook} balance={balanceWith(fetch)} t={t} />)
-    await waitFor(() => { expect(screen.getByText('CNY 110.00')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText(DISPLAY_AMOUNT)).toBeTruthy() })
     expect(fetch).toHaveBeenCalledTimes(1)
     // The amount itself is the refresh affordance: one native button, keyboard
     // reachable, labelled as the refresh action.
@@ -58,7 +61,7 @@ describe('BalanceAction', () => {
   it('renders no leading icon and no trailing refresh icon', async () => {
     const fetch = vi.fn(async () => okResult(SNAPSHOT))
     const { container } = render(<BalanceAction wide useSessions={neverHook} useWorkspaces={neverHook} balance={balanceWith(fetch)} t={t} />)
-    await waitFor(() => { expect(screen.getByText('CNY 110.00')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText(DISPLAY_AMOUNT)).toBeTruthy() })
     // The primitives fixture renders every icon as `[data-icon]`; the pill
     // must contain none — no balance glyph on the left, no refresh button
     // on the right, nothing svg-ish anywhere.
@@ -70,7 +73,7 @@ describe('BalanceAction', () => {
   it('keeps the pill fit-content instead of a full-row selected bed', async () => {
     const fetch = vi.fn(async () => okResult(SNAPSHOT))
     const { container } = render(<BalanceAction wide useSessions={neverHook} useWorkspaces={neverHook} balance={balanceWith(fetch)} t={t} />)
-    await waitFor(() => { expect(screen.getByText('CNY 110.00')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText(DISPLAY_AMOUNT)).toBeTruthy() })
     const pill = screen.getByRole('button', { name: 'Refresh balance' })
     // Compare against the same CSS-module map the component consumes, so the
     // exact class list is observable whatever hashing the bundler applies:
@@ -78,13 +81,13 @@ describe('BalanceAction', () => {
     expect(pill.className).toBe(css.root)
     expect('rail' in css).toBe(false)
     expect('refresh' in css).toBe(false)
-    expect(screen.getByText('CNY 110.00').className).toBe(css.amount)
+    expect(screen.getByText(DISPLAY_AMOUNT).className).toBe(css.amount)
   })
 
   it('re-fetches on pill click', async () => {
     const fetch = vi.fn(async () => okResult(SNAPSHOT))
     render(<BalanceAction wide useSessions={neverHook} useWorkspaces={neverHook} balance={balanceWith(fetch)} t={t} />)
-    await waitFor(() => { expect(screen.getByText('CNY 110.00')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText(DISPLAY_AMOUNT)).toBeTruthy() })
     fireEvent.click(screen.getByRole('button', { name: 'Refresh balance' }))
     await waitFor(() => { expect(fetch).toHaveBeenCalledTimes(2) })
   })
@@ -97,14 +100,14 @@ describe('BalanceAction', () => {
     render(<BalanceAction wide useSessions={neverHook} useWorkspaces={neverHook} balance={balanceWith(fetch)} t={t} />)
     await waitFor(() => { expect(deferred).toHaveLength(1) })
     deferred[0]!()
-    await waitFor(() => { expect(screen.getByText('CNY 110.00')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText(DISPLAY_AMOUNT)).toBeTruthy() })
     const pill = screen.getByRole('button', { name: 'Refresh balance' })
     expect((pill as HTMLButtonElement).disabled).toBe(false)
     fireEvent.click(pill)
     await waitFor(() => { expect(fetch).toHaveBeenCalledTimes(2) })
     // Width-stable refresh: the settled text stays put (no "Refreshing..."
     // swap), the pill dims and refuses duplicate clicks until it settles.
-    expect(screen.getByText('CNY 110.00')).toBeTruthy()
+    expect(screen.getByText(DISPLAY_AMOUNT)).toBeTruthy()
     const inFlight = screen.getByRole('button') as HTMLButtonElement
     expect(inFlight.disabled).toBe(true)
     expect(inFlight.getAttribute('data-fetching')).toBe('true')
@@ -138,8 +141,8 @@ describe('BalanceAction', () => {
   it('marks an insufficient account with the warn amount', async () => {
     const fetch = vi.fn(async () => okResult({ isAvailable: false, currencies: [{ currency: 'CNY', totalBalance: '0.00', grantedBalance: '0.00', toppedUpBalance: '0.00' }] }))
     render(<BalanceAction wide useSessions={neverHook} useWorkspaces={neverHook} balance={balanceWith(fetch)} t={t} />)
-    await waitFor(() => { expect(screen.getByText('CNY 0.00')).toBeTruthy() })
-    expect(screen.getByText('CNY 0.00').className).toBe(`${css.amount} ${css.warn}`)
+    await waitFor(() => { expect(screen.getByText('¥0.00')).toBeTruthy() })
+    expect(screen.getByText('¥0.00').className).toBe(`${css.amount} ${css.warn}`)
   })
 
   it('labels an empty currency list as insufficient', async () => {
@@ -166,9 +169,9 @@ describe('BalanceAction', () => {
     render(<BalanceAction wide useSessions={neverHook} useWorkspaces={neverHook} balance={balanceWith(fetch)} t={t} />)
     const loading = await screen.findByLabelText('Loading balance')
     expect((loading as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.queryByText('CNY 110.00')).toBeNull()
+    expect(screen.queryByText(DISPLAY_AMOUNT)).toBeNull()
     deferred[0]!()
-    await waitFor(() => { expect(screen.getByText('CNY 110.00')).toBeTruthy() })
+    await waitFor(() => { expect(screen.getByText(DISPLAY_AMOUNT)).toBeTruthy() })
     expect(screen.queryByLabelText('Loading balance')).toBeNull()
   })
 })

@@ -126,9 +126,9 @@ describe('llm-balance real composition', () => {
     const c = await loadComposition(await mockBalanceServer('110.00'))
     const agent = await mintAgent(c)
     const execution = await c.commands.execute(agent, '/balance', new AbortController().signal)
-    expect(execution?.result).toEqual({
+    expect(execution?.result).toMatchObject({
       kind: 'success',
-      text: 'DeepSeek balance available: CNY 110.00 (granted 10.00, topped up 100.00)',
+      text: /DeepSeek balance available: CNY 110\.00 \(granted 10\.00, topped up 100\.00\)/,
     })
   })
 

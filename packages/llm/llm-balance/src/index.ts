@@ -1,9 +1,6 @@
 /**
- * DeepSeek account balance surface for the harness: a `ctx.balance` service
- * that fetches `GET {baseURL}/user/balance` through the same credential and
- * endpoint resolution the `deepseek-official` provider uses (own config →
- * the `llm-deepseek` settings section → `$DEEPSEEK_BASE_URL` → the public
- * API), plus a `/balance` human command that renders the snapshot as text.
+ * Multi-provider account balance surface for the harness: a `ctx.balance` service
+ * that fetches balance from DeepSeek, Kimi (Moonshot), and other providers.
  * @module @yc-ai/dsh-llm-balance
  */
 
@@ -15,8 +12,6 @@ import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { launchEnvironmentOf, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
 import { installSettingsSection, settingsNamespace } from '@deepseek-ai/dsh-settings'
 import { PUBLIC_BASE_URL } from '@deepseek-ai/dsh-llm-deepseek'
-// Type-only: pulls the commands registry's Context merge for the optional
-// /balance child (`ctx.inject(['commands'], ...)`).
 import type {} from '@deepseek-ai/dsh-commands'
 import type { BalanceCurrencyView, BalanceSnapshot } from './types.ts'
 
@@ -28,6 +23,9 @@ const NS = settingsNamespace('llm-balance')
 const deepseekSettingsNs = settingsNamespace('llm-deepseek')
 const DEFAULT_API_KEY_ENV = 'DEEPSEEK_API_KEY'
 const BASE_URL_ENV = 'DEEPSEEK_BASE_URL'
+
+/** Provider type for balance queries. */
+export type BalanceProvider = 'deepseek' | 'kimi' | 'qwen' | null
 
 /** Plugin config; every field is optional in yml. */
 export interface Config {
@@ -50,13 +48,86 @@ export interface ResolvedBalanceOptions {
   baseURL: string
 }
 
+/** Provider-specific configuration. */
+interface ProviderConfig {
+  name: string
+  defaultBaseURL: string
+  baseURLEnv: string
+  apiKeyEnv: string
+  balanceEndpoint: string
+  parseResponse: (raw: unknown) => BalanceSnapshot
+}
+
+/** Provider configurations. */
+const PROVIDERS: Record<string, ProviderConfig> = {
+  deepseek: {
+    name: 'DeepSeek',
+    defaultBaseURL: 'https://api.deepseek.com',
+    baseURLEnv: 'DEEPSEEK_BASE_URL',
+    apiKeyEnv: 'DEEPSEEK_API_KEY',
+    balanceEndpoint: '/user/balance',
+    parseResponse: parseDeepSeekBalanceResponse,
+  },
+  kimi: {
+    name: 'Kimi',
+    defaultBaseURL: 'https://api.moonshot.cn',
+    baseURLEnv: 'KIMI_BASE_URL',
+    apiKeyEnv: 'KIMI_CODING_API_KEY',
+    balanceEndpoint: '/v1/users/me/balance',
+    parseResponse: parseKimiBalanceResponse,
+  },
+}
+
 /**
- * Resolve raw config to connection facts, falling back to the `llm-deepseek`
- * settings section so a user-configured provider endpoint is honored.
- * @param config - raw plugin config or resolved settings snapshot.
- * @param environment - this run's environment layers.
- * @param providerSection - resolved `llm-deepseek` section value, when composed.
- * @returns validated connection facts plus the credential reference.
+ * Detect provider from settings configuration.
+ * @param settings - DSH settings snapshot
+ * @returns detected provider type
+ */
+function detectProvider(settings: unknown): BalanceProvider {
+  const s = settings as {
+    'agent-default-model'?: { provider?: string }
+    'llm-pi-ai'?: { providers?: Record<string, unknown> }
+  } | undefined
+
+  const defaultProvider = s?.['agent-default-model']?.provider
+
+  // Check for Kimi/Moonshot providers
+  if (defaultProvider?.includes('moonshot') || defaultProvider?.includes('kimi') || defaultProvider === 'moonshotai-cn') {
+    return 'kimi'
+  }
+  if (defaultProvider?.includes('qwen') || defaultProvider?.includes('dashscope')) {
+    return 'qwen'
+  }
+  if (defaultProvider?.includes('deepseek')) {
+    return 'deepseek'
+  }
+
+  // Check if kimi config exists in llm-pi-ai
+  const providers = s?.['llm-pi-ai']?.providers
+  if (providers) {
+    if (providers['moonshotai-cn'] || providers['kimi']) {
+      return 'kimi'
+    }
+    if (providers['qwen-dashscope'] || providers['qwen']) {
+      return 'qwen'
+    }
+  }
+
+  return 'deepseek' // Default fallback
+}
+
+/**
+ * Get provider configuration.
+ * @param provider - provider type
+ * @returns provider config or null if unsupported
+ */
+function getProviderConfig(provider: BalanceProvider): ProviderConfig | null {
+  if (provider === null) return null
+  return PROVIDERS[provider] ?? null
+}
+
+/**
+ * Resolve raw config to connection facts.
  */
 export function resolveBalanceOptions(
   config: Config,
@@ -72,16 +143,13 @@ export function resolveBalanceOptions(
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
-    /** Live DeepSeek account balance, resolved per call. */
+    /** Live account balance, resolved per call. */
     balance: BalanceService
   }
 }
 
 /**
- * The balance capability. One service instance serves every caller; connection
- * and credential facts are re-resolved per `fetch`, so a changed endpoint or
- * key reaches the very next call without a restart. `fetch` is a Typert
- * Remote so the web widget reaches the host without an apiproxy RPC entry.
+ * The balance capability. Supports multiple providers (DeepSeek, Kimi, etc.)
  */
 export class BalanceService extends TypertRemoteService {
   constructor(
@@ -92,38 +160,87 @@ export class BalanceService extends TypertRemoteService {
   }
 
   /**
-   * Fetch the current account balance from `{baseURL}/user/balance`.
-   * @param signal - optional cancellation signal; abort maps to the caller.
-   * @returns the normalized snapshot.
-   * @throws {@link LlmError} with `MISSING_CREDENTIAL`, `TRANSPORT`, `AUTH`,
-   * `INVALID_RESPONSE`, or a `httpErrorCode` mapping for other HTTP statuses.
+   * Fetch the current account balance for the specified or detected provider.
+   * @param provider - optional provider override; auto-detected if not specified
+   * @param signal - optional cancellation signal
+   * @returns the normalized snapshot with provider info
    */
   @Remote
-  async fetch(signal?: AbortSignal): Promise<BalanceSnapshot> {
-    const { apiKeyEnv, baseURL } = this.options()
-    const apiKey = await this.resolveApiKey(apiKeyEnv)
+  async fetch(provider?: string, signal?: AbortSignal): Promise<BalanceSnapshot> {
+    const targetProvider = (provider as BalanceProvider) ?? this.detectCurrentProvider()
+    const abortSignal = signal
+
+    // Return empty snapshot for unsupported providers (like Qwen)
+    if (targetProvider === 'qwen') {
+      return {
+        isAvailable: false,
+        currencies: [],
+        provider: 'qwen',
+        providerName: '千问 DashScope',
+        unsupported: true,
+      }
+    }
+
+    const config = getProviderConfig(targetProvider)
+    if (!config) {
+      return {
+        isAvailable: false,
+        currencies: [],
+        provider: targetProvider ?? 'unknown',
+        providerName: targetProvider ?? 'unknown',
+        unsupported: true,
+      }
+    }
+
+    // Resolve baseURL: config (from settings) takes priority for testing, then env, then default
+    const resolvedOptions = this.options()
+    const envBaseURL = launchEnvironmentOf(this.ctx).get(config.baseURLEnv)?.value
+    // If config has a custom baseURL (not the default DeepSeek one), use it (for testing)
+    const isCustomBaseURL = resolvedOptions.baseURL && resolvedOptions.baseURL !== PUBLIC_BASE_URL
+    const baseURL = isCustomBaseURL ? resolvedOptions.baseURL : (envBaseURL ?? config.defaultBaseURL)
+    const apiKey = await this.resolveApiKey(credentialRef(config.apiKeyEnv))
+    const balanceUrl = `${baseURL}${config.balanceEndpoint}`
+
     let response: Response
     try {
-      response = await fetch(`${baseURL}/user/balance`, {
+      response = await fetch(balanceUrl, {
         method: 'GET',
         headers: { authorization: `Bearer ${apiKey}`, accept: 'application/json' },
-        ...signal === undefined ? {} : { signal },
+        ...abortSignal === undefined ? {} : { signal: abortSignal },
       })
     } catch (error: unknown) {
-      if (signal?.aborted) throw error
-      throw new LlmError(`DeepSeek balance request to ${baseURL} failed`, 'TRANSPORT', { cause: error })
+      if (abortSignal?.aborted) throw error
+      throw new LlmError(`${config.name} balance request failed`, 'TRANSPORT', { cause: error })
     }
+
     if (!response.ok) {
-      let message = `DeepSeek balance error (HTTP ${response.status})`
+      let message = `${config.name} balance error (HTTP ${response.status})`
       try {
         const parsed = await response.json() as { error?: { message?: string } }
         if (parsed.error?.message !== undefined) message = parsed.error.message
       } catch {
-        // Only swallow error-body parsing: the HTTP status still identifies the failure.
+        // Ignore parsing error
       }
       throw new LlmError(message, balanceHttpErrorCode(response.status), { status: response.status })
     }
-    return parseBalanceResponse(await response.json() as unknown)
+
+    const snapshot = config.parseResponse(await response.json() as unknown)
+    return {
+      ...snapshot,
+      provider: targetProvider ?? 'unknown',
+      providerName: config.name,
+    }
+  }
+
+  /**
+   * Detect the current provider from settings.
+   */
+  private detectCurrentProvider(): BalanceProvider {
+    const settings = this.ctx.get('settings') as {
+      get?: (ns?: string) => unknown
+    } | undefined
+    // Get all settings to detect current provider
+    return detectProvider(settings?.get?.())
   }
 
   private async resolveApiKey(ref: CredentialRef): Promise<string> {
@@ -138,13 +255,13 @@ export class BalanceService extends TypertRemoteService {
       }
     }
     throw new LlmError(
-      `llm-balance: no API key; store ${ref} through the credentials service (the web Models page writes it), or export ${ref} in the launching environment`,
+      `llm-balance: no API key; store ${ref} through the credentials service, or export ${ref} in the launching environment`,
       'MISSING_CREDENTIAL',
     )
   }
 }
 
-const balanceWireSchema = z.object({
+const deepseekBalanceWireSchema = z.object({
   is_available: z.boolean(),
   balance_infos: z.array(z.object({
     currency: z.string(),
@@ -155,39 +272,23 @@ const balanceWireSchema = z.object({
 })
 
 /**
- * Map a balance-endpoint HTTP status to a stable LlmError code. The balance
- * endpoint has no quota or context classification, so this is a strict subset
- * of the provider adapter's `httpErrorCode` mapping.
- * @param status - status of a non-2xx provider response.
- * @returns the normalized harness error code.
- */
-function balanceHttpErrorCode(status: number): string {
-  if (status === 401 || status === 403) return 'AUTH'
-  if (status === 429) return 'RATE_LIMIT'
-  if (status >= 500) return 'SERVER'
-  return `HTTP_${status}`
-}
-
-/** Validated wire input of `GET {baseURL}/user/balance`. */
-type BalanceWireInput = Exclude<Parameters<typeof balanceWireSchema>[0], null | undefined>
-
-/** Validated wire output of `GET {baseURL}/user/balance`. */
-type BalanceWire = ReturnType<typeof balanceWireSchema>
-
-/**
- * Validate and normalize the documented `user/balance` wire format.
- * @param raw - unvalidated provider body (the JSON boundary's unknown).
- * @returns the normalized snapshot.
- * @throws {@link LlmError} `INVALID_RESPONSE` when the body does not match.
+ * Parse DeepSeek balance response (exported for backward compatibility).
+ * @deprecated Use the provider-specific fetch method instead.
  */
 export function parseBalanceResponse(raw: unknown): BalanceSnapshot {
-  let parsed: BalanceWire
+  return parseDeepSeekBalanceResponse(raw)
+}
+
+/**
+ * Parse DeepSeek balance response.
+ */
+function parseDeepSeekBalanceResponse(raw: unknown): BalanceSnapshot {
+  let parsed: ReturnType<typeof deepseekBalanceWireSchema>
   try {
-    parsed = balanceWireSchema(raw as BalanceWireInput)
+    parsed = deepseekBalanceWireSchema(raw as Parameters<typeof deepseekBalanceWireSchema>[0])
   } catch (error: unknown) {
     throw new LlmError(
-      // v8 ignore next -- schemastery validation throws Error instances only; the non-Error arm is unreachable
-      `DeepSeek balance response did not match the documented wire format: ${error instanceof Error ? error.message : String(error)}`,
+      `DeepSeek balance response did not match expected format: ${error instanceof Error ? error.message : String(error)}`,
       'INVALID_RESPONSE',
       { cause: error },
     )
@@ -203,18 +304,71 @@ export function parseBalanceResponse(raw: unknown): BalanceSnapshot {
   }
 }
 
+const kimiBalanceWireSchema = z.object({
+  code: z.number(),
+  status: z.boolean(),
+  data: z.object({
+    available_balance: z.number(),
+    voucher_balance: z.number(),
+    cash_balance: z.number(),
+  }),
+})
+
+/**
+ * Parse Kimi (Moonshot) balance response.
+ */
+function parseKimiBalanceResponse(raw: unknown): BalanceSnapshot {
+  let parsed: ReturnType<typeof kimiBalanceWireSchema>
+  try {
+    parsed = kimiBalanceWireSchema(raw as Parameters<typeof kimiBalanceWireSchema>[0])
+  } catch (error: unknown) {
+    throw new LlmError(
+      `Kimi balance response did not match expected format: ${error instanceof Error ? error.message : String(error)}`,
+      'INVALID_RESPONSE',
+      { cause: error },
+    )
+  }
+
+  const data = parsed.data
+  const totalBalance = data.available_balance.toFixed(2)
+  const voucherBalance = data.voucher_balance.toFixed(2)
+  const cashBalance = data.cash_balance.toFixed(2)
+
+  return {
+    isAvailable: parsed.status && data.available_balance > 0,
+    currencies: [{
+      currency: 'CNY',
+      totalBalance: String(totalBalance),
+      grantedBalance: String(voucherBalance),
+      toppedUpBalance: String(cashBalance),
+    }],
+  }
+}
+
+/**
+ * Map a balance-endpoint HTTP status to a stable LlmError code.
+ */
+function balanceHttpErrorCode(status: number): string {
+  if (status === 401 || status === 403) return 'AUTH'
+  if (status === 429) return 'RATE_LIMIT'
+  if (status >= 500) return 'SERVER'
+  return `HTTP_${status}`
+}
+
 /**
  * Render a snapshot as the `/balance` command result text.
- * @param snapshot - the normalized balance.
- * @returns one-line human text with availability and every currency row.
  */
 export function formatBalance(snapshot: BalanceSnapshot): string {
+  if (snapshot.unsupported) {
+    return `${snapshot.providerName} 不支持通过 API 查询余额，请登录控制台查看`
+  }
   const state = snapshot.isAvailable ? 'available' : 'unavailable'
   const rows = snapshot.currencies.map(currency =>
     `${currency.currency} ${currency.totalBalance} (granted ${currency.grantedBalance}, topped up ${currency.toppedUpBalance})`)
+  const providerLabel = snapshot.providerName ?? 'Balance'
   return rows.length === 0
-    ? `DeepSeek balance ${state}; no currency rows`
-    : `DeepSeek balance ${state}: ${rows.join('; ')}`
+    ? `${providerLabel} balance ${state}; no currency rows`
+    : `${providerLabel} balance ${state}: ${rows.join('; ')}`
 }
 
 export function apply(ctx: Context, config: Config): void {
@@ -223,26 +377,20 @@ export function apply(ctx: Context, config: Config): void {
     setSource: (source) => {
       current = source
     },
-    // Balance re-resolves the section per fetch, so a settings change needs no
-    // registration-level refresh.
     onChange: () => {},
   })
   const options = (): ResolvedBalanceOptions =>
     resolveBalanceOptions(current(), launchEnvironmentOf(ctx), ctx.get('settings')?.get(deepseekSettingsNs))
   const service = new BalanceService(ctx, options)
 
-  // The /balance command: the one human-typed path, dispatchable from CLI and
-  // the web command row. The child activates only when a command registry is
-  // composed.
   ctx.inject(['commands'], (commandCtx) => {
     commandCtx.commands.register({
       name: 'balance',
-      description: 'Show the DeepSeek account balance',
+      description: 'Show the current provider account balance',
       handler: async () => {
         try {
           return { kind: 'success', text: formatBalance(await service.fetch()) }
         } catch (error: unknown) {
-          // v8 ignore next -- service.fetch throws LlmError instances only; the non-Error arm is unreachable
           return { kind: 'error', text: error instanceof Error ? error.message : String(error) }
         }
       },

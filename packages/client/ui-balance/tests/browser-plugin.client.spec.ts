@@ -61,12 +61,22 @@ async function bench() {
   const remote = remoteStub(current)
   current.provide('remote', remote)
   current.provide('locale', new LocaleRuntime(current))
+  // Mock settings service
+  current.provide('settings', {
+    get: (key?: string) => {
+      if (key === 'agent-default-model') {
+        return { provider: 'deepseek' }
+      }
+      return undefined
+    },
+    onChange: undefined,
+  })
   return { ctx: current, slots, remote }
 }
 
 describe('apply', () => {
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['slots', 'locale', 'remote'])
+    expect(inject).toEqual(['slots', 'locale', 'remote', 'settings'])
   })
 
   it('mounts the generated balance Remote before registering the footer action', async () => {
@@ -81,6 +91,7 @@ describe('apply', () => {
     await current.plugin(SlotRegistry).await()
     current.provide('locale', new LocaleRuntime(current))
     current.provide('remote', remoteStub(current))
+    current.provide('settings', { get: () => undefined })
     const fiber = current.plugin({ inject: [...inject], apply })
     await fiber.await()
     expect(current.slots.entries('sidebar.footer.action')).toHaveLength(0)
@@ -108,6 +119,7 @@ describe('apply', () => {
     ctx = current
     await current.plugin(SlotRegistry).await()
     current.provide('locale', new LocaleRuntime(current))
+    current.provide('settings', { get: () => undefined })
     current.provide('remote', {
       $mount: async () => async () => {},
     })

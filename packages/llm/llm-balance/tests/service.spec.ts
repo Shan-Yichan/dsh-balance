@@ -52,11 +52,12 @@ describe('formatBalance', () => {
     expect(formatBalance({
       isAvailable: true,
       currencies: [{ currency: 'CNY', totalBalance: '110.00', grantedBalance: '10.00', toppedUpBalance: '100.00' }],
+      providerName: 'DeepSeek',
     })).toBe('DeepSeek balance available: CNY 110.00 (granted 10.00, topped up 100.00)')
   })
 
   it('renders unavailability with an empty currency list', () => {
-    expect(formatBalance({ isAvailable: false, currencies: [] }))
+    expect(formatBalance({ isAvailable: false, currencies: [], providerName: 'DeepSeek' }))
       .toBe('DeepSeek balance unavailable; no currency rows')
   })
 })
@@ -151,7 +152,7 @@ describe('BalanceService.fetch', () => {
     // An aborted caller keeps the original error: cancellation is not a transport fault.
     const aborted = new AbortController()
     aborted.abort()
-    await expect(ctx.balance.fetch(aborted.signal)).rejects.toBe(transport)
+    await expect(ctx.balance.fetch(undefined, aborted.signal)).rejects.toBe(transport)
   })
 
   it('throws MISSING_CREDENTIAL when no key resolves', async () => {

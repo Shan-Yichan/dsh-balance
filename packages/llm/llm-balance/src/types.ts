@@ -1,4 +1,4 @@
-/** One currency row of a DeepSeek balance snapshot. */
+/** One currency row of a balance snapshot. */
 export interface BalanceCurrencyView {
   /** Currency code as the provider reports it (`CNY`, `USD`). */
   currency: string
@@ -10,8 +10,18 @@ export interface BalanceCurrencyView {
   toppedUpBalance: string
 }
 
-/** Normalized `GET {baseURL}/user/balance` response. */
-export interface BalanceSnapshot {
+/** Provider-specific balance information. */
+export interface ProviderBalanceInfo {
+  /** Provider identifier. */
+  provider: string
+  /** Human-readable provider name. */
+  providerName: string
+  /** Whether this provider supports balance API queries. */
+  unsupported?: boolean
+}
+
+/** Normalized balance response. */
+export interface BalanceSnapshot extends Partial<ProviderBalanceInfo> {
   /** Whether the provider reports the account balance sufficient for API calls. */
   isAvailable: boolean
   /** Per-currency rows in provider order; may be empty. */

@@ -5,8 +5,8 @@ export const NS = 'balance'
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  'aria': 'DeepSeek 账户余额',
-  'label': '{currency} {amount}',
+  'aria': '账户余额',
+  'label': '{symbol}{amount}',
   'refresh': '刷新余额',
   'loading': '余额加载中',
   'unconfigured': '余额不可用：未配置 API Key',
@@ -16,8 +16,8 @@ export const zh = {
 
 /** English dictionary, key-identical to the Chinese source of truth. */
 export const en: Record<BalanceKey, string> = {
-  'aria': 'DeepSeek account balance',
-  'label': '{currency} {amount}',
+  'aria': 'Account balance',
+  'label': '{symbol}{amount}',
   'refresh': 'Refresh balance',
   'loading': 'Loading balance',
   'unconfigured': 'Balance unavailable: no API key configured',

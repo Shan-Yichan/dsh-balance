@@ -9,3 +9,4 @@ coverage/
 .env.*
 !.env.example
 .npmrc
+.pnpm-store/

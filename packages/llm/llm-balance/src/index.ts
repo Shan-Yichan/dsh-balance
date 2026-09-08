@@ -10,7 +10,8 @@ import { assertUsableApiKey, LlmError } from '@deepseek-ai/dsh-llm'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
 import { launchEnvironmentOf, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
-import { installSettingsSection, settingsNamespace } from '@deepseek-ai/dsh-settings'
+// Type-only: pulls the dsh-settings Context merge (`ctx.settings`).
+import type {} from '@deepseek-ai/dsh-settings'
 import { PUBLIC_BASE_URL } from '@deepseek-ai/dsh-llm-deepseek'
 import type {} from '@deepseek-ai/dsh-commands'
 import type { BalanceCurrencyView, BalanceSnapshot } from './types.ts'
@@ -19,8 +20,14 @@ export type { BalanceCurrencyView, BalanceSnapshot } from './types.ts'
 
 export const name = 'llm-balance'
 
-const NS = settingsNamespace('llm-balance')
-const deepseekSettingsNs = settingsNamespace('llm-deepseek')
+/** Own user-settings section namespace; the composition entry is the base. */
+const NS = 'llm-balance' as const
+/** The llm-deepseek provider section, read for endpoint/credential fallbacks. */
+const deepseekSettingsNs = 'llm-deepseek' as const
+/** Agent default-model section, read to detect the active provider route. */
+const defaultModelSettingsNs = 'agent-default-model' as const
+/** pi-ai provider catalog section, read to detect Kimi/Qwen routes. */
+const piAiSettingsNs = 'llm-pi-ai' as const
 const DEFAULT_API_KEY_ENV = 'DEEPSEEK_API_KEY'
 const BASE_URL_ENV = 'DEEPSEEK_BASE_URL'
 
@@ -236,11 +243,15 @@ export class BalanceService extends TypertRemoteService {
    * Detect the current provider from settings.
    */
   private detectCurrentProvider(): BalanceProvider {
-    const settings = this.ctx.get('settings') as {
-      get?: (ns?: string) => unknown
-    } | undefined
-    // Get all settings to detect current provider
-    return detectProvider(settings?.get?.())
+    const settings = this.ctx.get('settings')
+    // Without the settings seam every provider is a fallback candidate.
+    if (settings === undefined) return 'deepseek'
+    const agentDefault = settings.get(defaultModelSettingsNs) as { provider?: string } | undefined
+    const piAi = settings.get(piAiSettingsNs) as { providers?: Record<string, unknown> } | undefined
+    return detectProvider({
+      'agent-default-model': agentDefault,
+      'llm-pi-ai': piAi,
+    })
   }
 
   private async resolveApiKey(ref: CredentialRef): Promise<string> {
@@ -373,11 +384,13 @@ export function formatBalance(snapshot: BalanceSnapshot): string {
 
 export function apply(ctx: Context, config: Config): void {
   let current: () => Config = () => config
-  installSettingsSection(ctx, NS, Config, config, {
-    setSource: (source) => {
-      current = source
-    },
-    onChange: () => {},
+  ctx.inject(['settings'], (settingsCtx) => {
+    settingsCtx.settings.installSection(ctx, NS, Config, config, {
+      setSource: (source) => {
+        current = source
+      },
+      onChange: () => {},
+    })
   })
   const options = (): ResolvedBalanceOptions =>
     resolveBalanceOptions(current(), launchEnvironmentOf(ctx), ctx.get('settings')?.get(deepseekSettingsNs))

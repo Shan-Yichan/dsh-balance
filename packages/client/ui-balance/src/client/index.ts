@@ -5,18 +5,29 @@
  * `balance/fetch` Typert Remote (`ctx.remote.balance`). This plugin mounts that
  * generated contribution itself so an opt-in bundle on an unmodified dsh
  * install does not need the core api-remotes assembly to list it.
- * 
+ *
  * Multi-provider support:
- * - Detects current model provider from settings
- * - Shows balance for supported providers (DeepSeek, Kimi)
- * - Hides widget for unsupported providers (Qwen/DashScope)
- * - Auto-refreshes when user switches models
+ * - The Host side of `balance/fetch` detects the current provider from
+ *   settings when none is supplied and reports `unsupported` snapshots for
+ *   providers without a balance surface (Qwen/DashScope).
+ * - The pill refreshes when the default-model settings section changes
+ *   (pushed `settings/document-updated` events), so switching models in the
+ *   shell re-queries the balance without client-side polling.
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
-import type {} from '@deepseek-ai/dsh-client-locale/client'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+// Type-only: pulls the ctx.remote merge and its fixed Host facts.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+// Type-only: the forwarded `settings/document-updated` event signature this
+// plugin subscribes to on `ctx.remote.$on`.
+import type {} from '@deepseek-ai/dsh-settings/types'
+// Type-only: pulls the ctx.locale Context merge.
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+// Type-only: pulls the ctx.slots Context merge.
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+// Type-only: the sidebar footer slot declaration (`sidebar.footer.action`).
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import balanceRemote from '@yc-ai/dsh-llm-balance/remote'
+import type { SettingsNamespace } from '@deepseek-ai/dsh-settings/types'
 import { BalanceAction, type BalanceActionProps } from './BalanceAction.tsx'
 import { en, NS, zh, type BalanceKey } from './locales.ts'
 
@@ -29,38 +40,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-/** Required services for locale registration, Remote mount, and footer-action contribution. */
-export const inject = ['slots', 'locale', 'remote', 'settings']
+/** Settings sections whose change can move the provider balance targets. */
+const TRACKED_SETTINGS_NAMESPACES = new Set(['agent-default-model', 'llm-pi-ai'])
 
-/**
- * Detect the current balance provider from settings.
- * @param settings - DSH settings service
- * @returns provider identifier or undefined
- */
-function detectProvider(settings: unknown): string | undefined {
-  const s = settings as {
-    get?: (key?: string) => unknown
-  } | undefined
-
-  if (!s?.get) return undefined
-
-  // Try to get agent-default-model setting
-  const defaultModel = s.get('agent-default-model') as { provider?: string } | undefined
-  if (defaultModel?.provider) {
-    // Check for Kimi/Moonshot providers
-    if (defaultModel.provider.includes('moonshot') || defaultModel.provider.includes('kimi') || defaultModel.provider === 'moonshotai-cn') {
-      return 'kimi'
-    }
-    if (defaultModel.provider.includes('qwen') || defaultModel.provider.includes('dashscope')) {
-      return 'qwen'
-    }
-    if (defaultModel.provider.includes('deepseek')) {
-      return 'deepseek'
-    }
-  }
-
-  return undefined
-}
+/** Required services: locale registration, Remote mount, and footer-action contribution. */
+export const inject = ['slots', 'locale', 'remote']
 
 /**
  * Client plugin body: mount the generated balance Remote, then register the
@@ -77,8 +61,6 @@ export async function apply(ctx: ClientContext): Promise<void> {
     throw new Error('ui-balance: remote.balance missing after $mount')
   }
 
-  const settings = ctx.get('settings')
-
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-balance: dictionaries')
   ctx.slots.inject(
     'sidebar.footer.action',
@@ -90,19 +72,13 @@ export async function apply(ctx: ClientContext): Promise<void> {
       locale: NS,
       inject: () => ({
         balance: namespace.fetch,
-        currentProvider: detectProvider(settings) ?? undefined,
-        // Function to detect current provider (for polling)
-        detectProvider: () => detectProvider(settings),
-        // Subscribe to settings changes to refresh balance when model changes
+        // Refresh on pushed settings changes that can move the default model
+        // between providers (model switch re-runs the Host-side detection).
         onModelChange: (callback: () => void) => {
-          // If settings service supports change notifications, subscribe
-          const settingsService = ctx.get('settings') as {
-            onChange?: (handler: () => void) => (() => void)
-          } | undefined
-          if (settingsService?.onChange) {
-            return settingsService.onChange(callback)
-          }
-          return undefined
+          const dispose = ctx.remote.$on('settings/document-updated', (ns: SettingsNamespace) => {
+            if (TRACKED_SETTINGS_NAMESPACES.has(ns)) callback()
+          })
+          return () => { void dispose() }
         },
       } as const),
     }, BalanceAction),
